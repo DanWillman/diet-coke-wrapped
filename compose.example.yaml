@@ -1,0 +1,35 @@
+# Example for the home server. Copy to compose.yaml and adjust.
+services:
+  dietcoke:
+    image: ghcr.io/danwillman/diet-coke-wrapped:v0.1.0   # pin a release tag
+    container_name: dietcoke
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      DCW_TIMEZONE: America/Chicago          # your usual time zone
+      DCW_TRACKING_START: "2027-01-01"
+      DCW_ACCESS_TEAM_DOMAIN: yourteam       # <team>.cloudflareaccess.com
+      DCW_ACCESS_AUD: "paste-the-application-aud-tag"
+      DCW_BACKUP_DAILY: "14"
+      DCW_BACKUP_MONTHLY: "12"
+    volumes:
+      # Local disk only (not NFS/SMB). Must be writable by uid 65532.
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "/dcw", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [proxy]
+    # No host port by default: the reverse proxy reaches it on the proxy network.
+    # ports: ["8080:8080"]
+
+networks:
+  proxy:
+    external: true   # the existing reverse-proxy network; rename to match

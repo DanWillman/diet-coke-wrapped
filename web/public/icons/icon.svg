@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="silver" x1="0" x2="1">
+      <stop offset="0" stop-color="#8d8f96"/>
+      <stop offset="0.28" stop-color="#f4f5f7"/>
+      <stop offset="0.55" stop-color="#c3c5cb"/>
+      <stop offset="1" stop-color="#6f7178"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" x2="1">
+      <stop offset="0" stop-color="#9e0c1f"/>
+      <stop offset="0.3" stop-color="#e8283f"/>
+      <stop offset="1" stop-color="#8a0a1a"/>
+    </linearGradient>
+    <clipPath id="can"><rect x="151" y="92" width="210" height="340" rx="34"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0d0d0f"/>
+  <rect x="176.2" y="78" width="159.6" height="30" rx="12" fill="#a9abb1"/>
+  <rect x="151" y="92" width="210" height="340" rx="34" fill="url(#silver)"/>
+  <g clip-path="url(#can)">
+    <path d="M 141 258.59999999999997 Q 256 204.2 371 241.6
+             L 371 302.79999999999995 Q 256 251.79999999999998 141 316.4 Z" fill="url(#red)"/>
+    <rect x="193" y="92" width="14.700000000000001" height="340" fill="#ffffff" opacity="0.35"/>
+  </g>
+  <circle cx="302.2" cy="160" r="9" fill="#ffffff" opacity="0.55"/>
+  <circle cx="281.2" cy="190.6" r="6" fill="#ffffff" opacity="0.45"/>
+  <circle cx="314.8" cy="204.2" r="4.5" fill="#ffffff" opacity="0.4"/>
+</svg>

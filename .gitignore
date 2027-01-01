@@ -1,0 +1,11 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+web/test-results/
+web/playwright-report/
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/dcw
+.DS_Store
