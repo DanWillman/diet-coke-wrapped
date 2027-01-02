@@ -93,7 +93,7 @@ test('save as preset adds a tile; rating chip on the toast updates the entry', a
 
 test('import previews, then imports once', async ({ page }) => {
   await open(page);
-  const csv = 'date,time,vessel,variety,location,place,note\n2026-12-30,12:30,12 oz can,Regular,Home,,imported one\n2026-12-31,,20 oz bottle,Cherry,Car,,\n2026-12-31,99:00,12 oz can,Regular,Home,,\n';
+  const csv = 'date,time,vessel,variety,location,place,note\n2026-06-10,12:30,12 oz can,Regular,Home,,imported one\n2026-06-11,,20 oz bottle,Cherry,Car,,\n2026-06-11,99:00,12 oz can,Regular,Home,,\n';
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('radio', { name: 'Data' }).click();
   await page.locator('textarea').fill(csv);
@@ -102,7 +102,7 @@ test('import previews, then imports once', async ({ page }) => {
   await expect(page.getByText(/Line 4:/)).toBeVisible();
   await page.getByRole('button', { name: 'Import 2 drinks' }).click();
   await expect(page.getByText('Imported 2.')).toBeVisible();
-  expect((await entries(page, '2026-12-30', '2026-12-31')).length).toBe(2);
+  expect((await entries(page, '2026-06-10', '2026-06-11')).length).toBe(2);
   // Same paste again: nothing new.
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByText(/0 new · 2 already imported/)).toBeVisible();
@@ -111,17 +111,27 @@ test('import previews, then imports once', async ({ page }) => {
 test('swipe left deletes; long-press a tile opens it for adjusting', async ({ page }) => {
   await open(page);
   const tile = page.getByLabel('Log a drink').getByRole('button', { name: /Can · Regular · Home/ });
+  const today = new Date().toLocaleDateString('en-CA');
+  const count = async () => (await entries(page, today, today)).length;
+  const start = await count();
   await tile.click();
-  const count = async () => (await entries(page, new Date().toLocaleDateString('en-CA'), new Date().toLocaleDateString('en-CA'))).length;
-  await expect.poll(count).toBeGreaterThan(0);
-  const before = await count();
+  // Wait until the new drink is saved and drawn before swiping.
+  await expect(page.getByRole('status').filter({ hasText: 'Logged' })).toBeVisible();
+  await expect.poll(count).toBe(start + 1);
+  await expect(page.locator('.list .dot')).toHaveCount(0);
+  const before = start + 1;
 
+  // Real touch events (as on the phone), not a mouse drag.
   const row = page.getByLabel('Drinks').getByRole('button', { name: /Tap to edit/ }).first();
   const box = (await row.boundingBox())!;
-  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
-  await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width - 20 - i * 20, box.y + box.height / 2);
-  await page.mouse.up();
+  const cdp = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const at = (x: number) => [{ x, y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(box.x + box.width - 20) });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(box.x + box.width - 20 - i * 18) });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.getByText(/^Deleted/)).toBeVisible();
   await expect.poll(count).toBe(before - 1);
 
