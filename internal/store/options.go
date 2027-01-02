@@ -136,3 +136,9 @@ func (s *Store) AllOptions(ctx context.Context) (Options, error) {
 	}
 	return o, rows.Err()
 }
+
+func parseSizes(s string) []Size {
+	var out []Size
+	json.Unmarshal([]byte(s), &out)
+	return out
+}

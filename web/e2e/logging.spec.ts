@@ -11,7 +11,7 @@ async function todayCount(page: Page) {
 
 async function ready(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /Can · Regular · Home/ })).toBeVisible();
+  await expect(page.getByLabel('Log a drink').getByRole('button', { name: /Can · Regular · Home/ })).toBeVisible();
   // Wait until the service worker controls the page, so offline launches work.
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -24,7 +24,7 @@ async function ready(page: Page) {
 test('one tap logs a drink, undo removes it', async ({ page }) => {
   await ready(page);
   const before = await serverCount(page);
-  const tile = page.getByRole('button', { name: /Can · Regular · Home/ });
+  const tile = page.getByLabel('Log a drink').getByRole('button', { name: /Can · Regular · Home/ });
   await tile.click();
   await expect(page.getByRole('status').filter({ hasText: 'Logged' })).toBeVisible();
   await expect(await todayCount(page)).toHaveText('1');
@@ -47,7 +47,7 @@ test('five drinks logged offline sync exactly once', async ({ page, context }) =
   const before = await serverCount(page);
   await context.setOffline(true);
   await page.reload(); // the app shell must load from the service worker
-  const tile = page.getByRole('button', { name: /Can · Regular · Home/ });
+  const tile = page.getByLabel('Log a drink').getByRole('button', { name: /Can · Regular · Home/ });
   await expect(tile).toBeVisible();
   for (let i = 0; i < 5; i++) {
     await tile.click();
@@ -70,7 +70,7 @@ test('an expired session shows the sign-in banner and keeps the entry', async ({
   const before = await serverCount(page);
   // Simulate Cloudflare Access answering an expired session with 401.
   await page.route('**/api/**', (route) => route.fulfill({ status: 401, body: '' }));
-  await page.getByRole('button', { name: /Can · Regular · Home/ }).click();
+  await page.getByLabel('Log a drink').getByRole('button', { name: /Can · Regular · Home/ }).click();
   await expect(page.getByRole('button', { name: /Sign in to sync/ })).toBeVisible();
   await expect(page.getByText('1 waiting to sync')).toBeVisible();
 

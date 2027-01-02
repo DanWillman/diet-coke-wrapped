@@ -3,9 +3,15 @@
 A self-hosted, single-user PWA for logging every Diet Coke of the year from a phone,
 ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
 
-**Status: Milestone 1 (deployed skeleton), built but not yet deployed.** It includes one-tap
-logging from a seeded preset, undo, an offline outbox, the sign-in banner for expired
-sessions, nightly backups and Cloudflare Access token validation.
+**Status: Milestone 2 (fast logging).**
+
+- **Logging:** one-tap preset tiles (long-press to adjust first), plus a "Something else…" form with
+  any past date and time or "time unknown", and +1 refill.
+- **Changes:** tap any entry to edit it, swipe left or use the editor's button to delete it, and
+  undo either.
+- **Settings:** presets, vessels, varieties, locations and occasions.
+- **Data:** CSV import with a preview, CSV/JSON export, and an offline outbox.
+- **Operations:** nightly backups and Cloudflare Access token validation.
 
 - **Backend:** Go standard library HTTP with CGO-free SQLite (`modernc.org/sqlite`), WAL mode.
   One static binary with the web app and time-zone data built in.
@@ -92,6 +98,28 @@ No secrets are needed.
    `/api/bootstrap`.
 7. If installing the app or loading icons fails on the phone, add a public-path override
    (Bypass) for `/manifest.webmanifest` and `/icons/*` only. They contain no private data.
+
+## Importing
+
+In the app, go to Settings → Data → Import, then paste the text or choose a file. You see a
+preview first. The first line names the columns, in any order:
+
+```
+date,time,vessel,variety,location,place,note
+2027-01-01,12:30,12 oz can,Regular,Home,,first of the year
+2027-01-02,,20 oz bottle,Cherry,Car,,
+```
+
+- **Required columns:** `date`, `vessel`, `variety`.
+- **Optional columns:** `time`, `location` (blank means Other), `place`, `note`, `size`,
+  `occasion`, `rating` (1–5), `cost`, `refill` (yes/no) and `timezone`.
+- **Dates and times:** dates can be `2027-01-31` or `1/31/2027`; times can be `14:30` or
+  `2:30 pm`.
+- **Blank time:** the drink is saved as "time unknown" and left out of hourly stats.
+- **Matching names:** an exact name works, and so does any unique part of one (`cherry`,
+  `fountain`).
+- **Re-importing is safe:** each line gets a stable id, so the same lines never import twice.
+  An export can be imported again the same way.
 
 ## Backups and restore
 

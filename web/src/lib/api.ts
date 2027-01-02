@@ -13,7 +13,7 @@ export async function api<T>(path: string, init: RequestInit = {}, f: Fetch = fe
   const headers = new Headers(init.headers);
   headers.set('X-Requested-With', 'XMLHttpRequest');
   headers.set('Accept', 'application/json');
-  if (init.body) headers.set('Content-Type', 'application/json');
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let res: Response;
   try {
     res = await f(path, { ...init, headers, credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });

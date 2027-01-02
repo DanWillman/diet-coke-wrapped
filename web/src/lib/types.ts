@@ -43,8 +43,11 @@ export interface Entry extends Required<Omit<EntryInput, 'time_known'>> {
 
 export interface Counts { today: number; year: number; streak: number }
 
+export interface Place { name: string; count: number; location_id: number }
+
 export interface Bootstrap {
   version: string;
+  places: Place[];
   today: string;
   tracking_start: string;
   options: Options;

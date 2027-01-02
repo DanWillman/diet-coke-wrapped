@@ -44,6 +44,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/entries", s.listEntries)
 	mux.HandleFunc("PUT /api/entries/{id}", s.putEntry)
 	mux.HandleFunc("DELETE /api/entries/{id}", s.deleteEntry)
+	mux.HandleFunc("GET /api/export", s.export)
+	mux.HandleFunc("POST /api/import", s.importCSV)
+	s.optionRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")
 	})
@@ -147,7 +150,7 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	recent, err := s.Store.RecentEntries(ctx, 100)
+	recent, err := s.Store.RecentEntries(ctx, 300)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -158,7 +161,13 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	places, err := s.Store.Places(ctx, 100)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"places":         places,
 		"version":        s.Version,
 		"today":          today,
 		"tracking_start": s.Cfg.TrackingStart,
