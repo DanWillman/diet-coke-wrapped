@@ -152,9 +152,8 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message, ttl time
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("TTL", fmt.Sprint(int(ttl.Seconds())))
 	req.Header.Set("Urgency", "normal")
-	if m.Tag != "" {
-		req.Header.Set("Topic", topic(m.Tag)) // a newer reminder replaces an undelivered older one
-	}
+	// No Topic header: Apple rejects topics it doesn't accept (BadWebPushTopic), and the
+	// notification tag already makes a newer reminder replace an older one on the device.
 	req.Header.Set("Authorization", "vapid t="+jwt+", k="+s.Keys.Public)
 	client := s.Client
 	if client == nil {
@@ -174,20 +173,6 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message, ttl time
 	default:
 		return fmt.Errorf("push service: %d %s", res.StatusCode, strings.TrimSpace(string(msg)))
 	}
-}
-
-// topic keeps a Topic header within the allowed 32 URL-safe characters.
-func topic(tag string) string {
-	var b strings.Builder
-	for _, r := range tag {
-		if b.Len() == 32 {
-			break
-		}
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }
 
 // Encrypt implements RFC 8291 (aes128gcm, one record). asPriv and salt are

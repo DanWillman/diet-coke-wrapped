@@ -111,7 +111,7 @@ func TestSendToAFakePushService(t *testing.T) {
 	if got.Title != "Diet Coke o'clock" || got.Body != "3 PM" {
 		t.Fatalf("payload: %+v", got)
 	}
-	if gotHeaders.Get("Content-Encoding") != "aes128gcm" || gotHeaders.Get("TTL") != "3600" || gotHeaders.Get("Topic") != "reminder-7" {
+	if gotHeaders.Get("Content-Encoding") != "aes128gcm" || gotHeaders.Get("TTL") != "3600" || gotHeaders.Get("Topic") != "" {
 		t.Fatalf("headers: %v", gotHeaders)
 	}
 
