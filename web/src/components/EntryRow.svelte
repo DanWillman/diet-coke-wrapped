@@ -8,7 +8,8 @@
 
   // Swipe left to delete. Vertical scrolling stays native (touch-action: pan-y).
   let dx = $state(0);
-  let startX = 0, startY = 0, tracking = false, swiped = false;
+  let startX = 0, startY = 0, swiped = false;
+  let tracking = $state(false);
   const THRESHOLD = 96;
 
   function down(e: PointerEvent) {

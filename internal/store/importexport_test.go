@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -153,5 +154,56 @@ func TestPlaces(t *testing.T) {
 	ps, err := s.Places(ctx, 10)
 	if err != nil || len(ps) != 2 || !strings.EqualFold(ps[0].Name, "sonic") || ps[0].Count != 3 || ps[0].LocationID != 4 {
 		t.Fatalf("places: %+v %v", ps, err)
+	}
+}
+
+func TestFilterEntriesAndPaging(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	for i := 0; i < 7; i++ {
+		in := input(1)
+		in.ConsumedAt = fmt.Sprintf("2027-03-%02dT18:00:00Z", i+1)
+		if i%2 == 0 {
+			p := "Sonic 100%"
+			in.Place = &p
+			in.LocationID = 4
+		}
+		if i == 3 {
+			n := "a lovely one"
+			in.Note = &n
+		}
+		s.PutEntry(ctx, importID("f", i), in)
+	}
+	got, _, _ := s.FilterEntries(ctx, Filter{LocationID: 4})
+	if len(got) != 4 || got[0].LocalDate != "2027-03-07" {
+		t.Fatalf("location filter: %d, first %s", len(got), got[0].LocalDate)
+	}
+	if got, _, _ := s.FilterEntries(ctx, Filter{Query: "100%"}); len(got) != 4 {
+		t.Fatalf("LIKE wildcards must be literal: %d", len(got))
+	}
+	if got, _, _ := s.FilterEntries(ctx, Filter{Query: "LOVELY"}); len(got) != 1 {
+		t.Fatalf("note search: %d", len(got))
+	}
+	// Page through 3 at a time: every entry exactly once.
+	seen := map[string]bool{}
+	cursor := ""
+	for page := 0; page < 5; page++ {
+		es, next, err := s.FilterEntries(ctx, Filter{Limit: 3, Before: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range es {
+			if seen[e.ID] {
+				t.Fatalf("duplicate %s", e.ID)
+			}
+			seen[e.ID] = true
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if len(seen) != 7 {
+		t.Fatalf("paged %d of 7", len(seen))
 	}
 }

@@ -146,3 +146,24 @@ func TestStaticCaching(t *testing.T) {
 		t.Errorf("reauth: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+func TestStatsAndFilteredHistory(t *testing.T) {
+	h := newServer(t, nil)
+	do(h, "PUT", entryURL, body, xrw)
+	w := do(h, "GET", "/api/stats?year=2027&tz=America/Chicago", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"drinks":1`) || !strings.Contains(w.Body.String(), `"years":[2027]`) {
+		t.Fatalf("stats: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "GET", "/api/stats?year=nope", "", nil); w.Code != 400 {
+		t.Fatalf("bad year: %d", w.Code)
+	}
+	if w := do(h, "GET", "/api/entries?location_id=1", "", nil); !strings.Contains(w.Body.String(), "0b6c3c1e") {
+		t.Fatalf("filter: %s", w.Body)
+	}
+	if w := do(h, "GET", "/api/entries?location_id=2", "", nil); strings.Contains(w.Body.String(), "0b6c3c1e") {
+		t.Fatalf("filter should exclude: %s", w.Body)
+	}
+	if w := do(h, "GET", "/api/entries?vessel_id=x", "", nil); w.Code != 400 {
+		t.Fatalf("bad vessel_id: %d", w.Code)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/DanWillman/diet-coke-wrapped/internal/access"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
+	"github.com/DanWillman/diet-coke-wrapped/internal/stats"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
 )
 
@@ -44,6 +46,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/entries", s.listEntries)
 	mux.HandleFunc("PUT /api/entries/{id}", s.putEntry)
 	mux.HandleFunc("DELETE /api/entries/{id}", s.deleteEntry)
+	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("POST /api/import", s.importCSV)
 	s.optionRoutes(mux)
@@ -179,19 +182,74 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from, to := q.Get("from"), q.Get("to")
-	for _, d := range []string{from, to} {
+	f := store.Filter{From: q.Get("from"), To: q.Get("to"), Place: q.Get("place"), Query: q.Get("q"), Before: q.Get("before")}
+	for _, d := range []string{f.From, f.To} {
+		if d == "" {
+			continue
+		}
 		if _, err := time.Parse(time.DateOnly, d); err != nil {
 			writeError(w, http.StatusBadRequest, "from and to must be YYYY-MM-DD")
 			return
 		}
 	}
-	entries, err := s.Store.EntriesBetween(r.Context(), from, to)
+	ints := map[string]*int64{"vessel_id": &f.VesselID, "variety_id": &f.VarietyID, "location_id": &f.LocationID}
+	for name, dst := range ints {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 {
+				writeError(w, http.StatusBadRequest, name+" must be a positive number")
+				return
+			}
+			*dst = n
+		}
+	}
+	if v := q.Get("refill"); v != "" {
+		b := v == "1" || v == "true"
+		f.Refill = &b
+	}
+	if v := q.Get("min_rating"); v != "" {
+		f.MinRating, _ = strconv.Atoi(v)
+	}
+	if v := q.Get("limit"); v != "" {
+		f.Limit, _ = strconv.Atoi(v)
+	}
+	entries, next, err := s.Store.FilterEntries(r.Context(), f)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "next": next})
+}
+
+// stats returns the year's dashboard numbers, computed from raw entries.
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	today, _, _ := store.LocalTime(s.now(), s.tz(r))
+	year, err := strconv.Atoi(r.URL.Query().Get("year"))
+	if r.URL.Query().Get("year") == "" {
+		year, err = strconv.Atoi(today[:4])
+	}
+	if err != nil || year < 2000 || year > 2200 {
+		writeError(w, http.StatusBadRequest, "year must be like 2027")
+		return
+	}
+	ctx := r.Context()
+	entries, err := s.Store.EntriesBetween(ctx, fmt.Sprintf("%04d-01-01", year), fmt.Sprintf("%04d-12-31", year))
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	opts, err := s.Store.AllOptions(ctx)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	years, err := s.Store.Years(ctx)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	out := stats.Compute(stats.Input{Year: year, Entries: entries, Options: opts, Today: today, TrackingStart: s.Cfg.TrackingStart})
+	writeJSON(w, http.StatusOK, map[string]any{"stats": out, "years": years})
 }
 
 func (s *Server) putEntry(w http.ResponseWriter, r *http.Request) {

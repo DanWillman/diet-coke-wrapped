@@ -9,6 +9,8 @@
   import EntryForm, { type FormInit, type PresetRequest } from './components/EntryForm.svelte';
   import EntryRow from './components/EntryRow.svelte';
   import Settings from './components/Settings.svelte';
+  import History from './components/History.svelte';
+  import Stats from './components/Stats.svelte';
 
   const sync = new Sync();
   const tz = deviceTimezone();
@@ -19,6 +21,9 @@
   let now = $state(new Date());
   let form = $state<FormInit | null>(null);
   let settingsOpen = $state(false);
+  let view = $state<'log' | 'history' | 'stats'>('log');
+  // Bumped whenever server data may have changed, so History/Stats refetch.
+  let refreshKey = $state(0);
 
   type Toast =
     | { kind: 'logged'; id: string; body: EntryInput; label: string }
@@ -61,6 +66,7 @@
     const res = await api<Bootstrap>(`/api/bootstrap?tz=${encodeURIComponent(tz)}`);
     if (res.kind === 'ok') {
       boot = res.data;
+      refreshKey++;
       await kv.set('bootstrap', res.data);
       if (!tiles.length) initTiles(res.data);
       else refreshTiles(res.data);
@@ -285,14 +291,16 @@
 
 <main data-busy={toast || form || settingsOpen ? '' : undefined}>
   <header>
-    <span class="year">{today.slice(0, 4)}</span>
-    <span class="right">
-      {#if syncState.pending > 0}
-        <span class="badge" role="status">{syncState.pending} waiting to sync</span>
-      {/if}
-      <button class="icon" aria-label="Settings" onclick={() => (settingsOpen = true)} disabled={!boot}>⚙︎</button>
-    </span>
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" aria-selected={view === 'log'} class:on={view === 'log'} onclick={() => (view = 'log')}>Log</button>
+      <button role="tab" aria-selected={view === 'history'} class:on={view === 'history'} onclick={() => (view = 'history')} disabled={!boot}>History</button>
+      <button role="tab" aria-selected={view === 'stats'} class:on={view === 'stats'} onclick={() => (view = 'stats')} disabled={!boot}>Stats</button>
+    </div>
+    <button class="icon" aria-label="Settings" onclick={() => (settingsOpen = true)} disabled={!boot}>⚙︎</button>
   </header>
+  {#if syncState.pending > 0}
+    <p class="badge" role="status">{syncState.pending} waiting to sync</p>
+  {/if}
 
   {#if syncState.needsSignIn}
     <button class="banner" onclick={signIn}>Sign in to sync <span aria-hidden="true">→</span></button>
@@ -305,6 +313,7 @@
     </div>
   {/each}
 
+  {#if view === 'log'}
   <section class="strip" aria-label="Summary">
     <div class="big"><strong>{counts.today}</strong><span>today</span></div>
     <div><strong>{counts.year}</strong><span>this year</span></div>
@@ -337,9 +346,15 @@
     {/each}
   </section>
 
+  {:else if view === 'history' && boot}
+    <History {boot} {today} queue={syncState.queue} {refreshKey} {describe} {detail} {timeLabel} onedit={openEdit} ondelete={remove} />
+  {:else if view === 'stats' && boot}
+    <Stats {today} {refreshKey} />
+  {/if}
+
   <!-- In the flow above the tiles (not floating over them), so a deliberate
        second tap is never blocked and tiles never move. -->
-  <div class="toast-slot">
+  <div class="toast-slot" class:collapse={view !== 'log' && !toast}>
     {#if toast}
       <div class="toast" role="status">
         <div class="toast-main">
@@ -366,6 +381,7 @@
     {/if}
   </div>
 
+  {#if view === 'log'}
   <section class="tiles" aria-label="Log a drink">
     {#if tiles.length === 0 && loaded && !boot}
       <p class="empty">Connect once to finish setting up.</p>
@@ -379,6 +395,7 @@
     {/each}
     <button class="other" onclick={openNew} disabled={!boot}>Something else…</button>
   </section>
+  {/if}
 </main>
 
 {#if form && boot}
@@ -400,10 +417,11 @@
       calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 16px);
   }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
-  .right { display: flex; align-items: center; gap: 8px; }
-  .year { font-weight: 800; letter-spacing: 0.08em; color: var(--silver); }
+  .tabs { display: flex; gap: 4px; background: var(--panel); border-radius: 99px; padding: 3px; }
+  .tabs button { min-height: 40px; padding: 0 14px; border-radius: 99px; font-weight: 700; font-size: 15px; color: var(--muted); }
+  .tabs button.on { background: var(--silver); color: #111; }
   .icon { min-width: 48px; min-height: 48px; font-size: 22px; color: var(--muted); }
-  .badge { font-size: 13px; color: var(--muted); background: var(--panel); padding: 4px 10px; border-radius: 99px; }
+  .badge { align-self: flex-start; margin: 6px 0 0; font-size: 13px; color: var(--muted); background: var(--panel); padding: 4px 10px; border-radius: 99px; }
   .banner {
     min-height: 48px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line);
     text-align: left; padding: 0 16px; display: flex; justify-content: space-between; align-items: center;
@@ -445,6 +463,7 @@
     color: var(--silver); font-weight: 700;
   }
   .toast-slot { min-height: 56px; display: flex; align-items: flex-end; }
+  .toast-slot.collapse { min-height: 0; }
   .toast {
     flex: 1; background: var(--silver); color: #111; border-radius: 14px; padding: 4px 4px 4px 14px; font-weight: 600;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); animation: rise 160ms ease-out; min-width: 0;

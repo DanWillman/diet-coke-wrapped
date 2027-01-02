@@ -3,6 +3,8 @@
 //	dcw serve        run the server (default)
 //	dcw healthcheck  exit 0 if the local server is healthy (for the container health check)
 //	dcw backup PATH  write a consistent snapshot of the database to PATH
+//	dcw seed-fake [YEAR] [--until-now]
+//	                 fill an EMPTY database with a realistic fake year (development only)
 package main
 
 import (
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 	_ "time/tzdata" // bundle time-zone data; the minimal image has none
@@ -20,6 +23,7 @@ import (
 	"github.com/DanWillman/diet-coke-wrapped/internal/access"
 	"github.com/DanWillman/diet-coke-wrapped/internal/backup"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
+	"github.com/DanWillman/diet-coke-wrapped/internal/fake"
 	"github.com/DanWillman/diet-coke-wrapped/internal/server"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
 	"github.com/DanWillman/diet-coke-wrapped/web"
@@ -45,10 +49,12 @@ func main() {
 		} else {
 			err = backupTo(os.Args[2])
 		}
+	case "seed-fake":
+		err = seedFake(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	default:
-		err = fmt.Errorf("unknown command %q (serve, healthcheck, backup, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, healthcheck, backup, seed-fake, version)", cmd)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "dcw:", err)
@@ -133,4 +139,50 @@ func backupTo(dest string) error {
 	}
 	defer st.Close()
 	return st.Backup(context.Background(), dest)
+}
+
+// seedFake fills an empty database with a generated year. It refuses to run if
+// the database has any entries at all, so it can never mix with real data.
+func seedFake(args []string) error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	year, untilNow := time.Now().Year(), false
+	for _, a := range args {
+		if a == "--until-now" {
+			untilNow = true
+		} else if y, err := strconv.Atoi(a); err == nil && y > 2000 {
+			year = y
+		} else {
+			return fmt.Errorf("usage: dcw seed-fake [YEAR] [--until-now]")
+		}
+	}
+	// Pretend it is the end of the year so a whole year passes validation.
+	clock := time.Date(year, 12, 31, 23, 59, 0, 0, time.UTC)
+	var until time.Time
+	if untilNow {
+		clock, until = time.Now(), time.Now()
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.DataDir, func() time.Time { return clock })
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	n, err := st.CountAllEntries(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("refusing: the database in %s already has %d entries (seed-fake only runs on an empty database)", cfg.DataDir, n)
+	}
+	drinks := fake.Year(year, cfg.DefaultTimezone, until)
+	for _, d := range drinks {
+		if _, _, err := st.PutEntry(ctx, d.ID, d.Input); err != nil {
+			return fmt.Errorf("entry %s: %w", d.ID, err)
+		}
+	}
+	fmt.Printf("added %d fake drinks for %d\n", len(drinks), year)
+	return nil
 }

@@ -3,12 +3,18 @@
 A self-hosted, single-user PWA for logging every Diet Coke of the year from a phone,
 ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
 
-**Status: Milestone 2 (fast logging).**
+**Status: Milestone 3 (history and stats).**
 
 - **Logging:** one-tap preset tiles (long-press to adjust first), plus a "Something else…" form with
   any past date and time or "time unknown", and +1 refill.
 - **Changes:** tap any entry to edit it, swipe left or use the editor's button to delete it, and
   undo either.
+- **History:** a month calendar shaded by drinks per day (tap a day to list it), filters by vessel,
+  variety, location or text, and paging back through the whole year.
+- **Stats:** totals (volume in oz and 12-oz cans, caffeine, spend), streaks and dry spells, biggest
+  day, peak hour, drinks per week or month, a weekday × hour heatmap, and vessel, variety, location
+  and place breakdowns. Any past year can be viewed, the last stats are kept for offline viewing,
+  and every chart has a table view.
 - **Settings:** presets, vessels, varieties, locations and occasions.
 - **Data:** CSV import with a preview, CSV/JSON export, and an offline outbox.
 - **Operations:** nightly backups and Cloudflare Access token validation.
@@ -21,10 +27,12 @@ ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
 ## Layout
 
 ```
-cmd/dcw/            main: serve | healthcheck | backup PATH | version
+cmd/dcw/            main: serve | healthcheck | backup PATH | seed-fake [YEAR] | version
 internal/config     environment variables
 internal/store      SQLite, migrations (internal/store/migrations), entries, options
 internal/server     HTTP routes, same-origin checks, static files and cache headers
+internal/stats      year statistics (pure function; rules and thresholds documented in stats.go)
+internal/fake       deterministic fake year for development
 internal/access     Cloudflare Access JWT validation (RS256, key rotation)
 internal/backup     nightly snapshots + retention
 web/                Svelte app; `npm run build` writes web/dist, which Go embeds
@@ -43,12 +51,21 @@ DCW_DATA_DIR=./data DCW_PORT=8080 go run ./cmd/dcw serve
 cd web && npm run dev
 ```
 
+To try History and Stats with a realistic year, fill an **empty** development database:
+
+```sh
+DCW_DATA_DIR=./data go run ./cmd/dcw seed-fake 2026          # a whole year
+DCW_DATA_DIR=./data go run ./cmd/dcw seed-fake --until-now   # this year, up to now
+```
+
+`seed-fake` refuses to run if the database has any entries, so it can't mix with real data.
+
 Tests:
 
 ```sh
-go test ./...                    # store, API, Access tokens, backups
+go test ./...                    # store, API, stats, Access tokens, backups
 cd web && npm run check          # svelte-check / TypeScript
-cd web && npm test               # outbox and time unit tests
+cd web && npm test               # outbox, time and chart unit tests
 cd web && npm run e2e            # phone-size browser tests against the real server
 ```
 
