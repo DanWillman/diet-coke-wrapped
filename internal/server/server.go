@@ -18,8 +18,10 @@ import (
 
 	"github.com/DanWillman/diet-coke-wrapped/internal/access"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
+	"github.com/DanWillman/diet-coke-wrapped/internal/fake"
 	"github.com/DanWillman/diet-coke-wrapped/internal/stats"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
+	"github.com/DanWillman/diet-coke-wrapped/internal/wrapped"
 )
 
 type Server struct {
@@ -47,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/entries/{id}", s.putEntry)
 	mux.HandleFunc("DELETE /api/entries/{id}", s.deleteEntry)
 	mux.HandleFunc("GET /api/stats", s.stats)
+	mux.HandleFunc("GET /api/wrapped/{year}", s.wrappedYear)
 	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("POST /api/import", s.importCSV)
 	s.optionRoutes(mux)
@@ -222,34 +225,70 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 }
 
 // stats returns the year's dashboard numbers, computed from raw entries.
-func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+// yearInput loads what stats and Wrapped need for the ?year= (default: this year).
+func (s *Server) yearInput(w http.ResponseWriter, r *http.Request, yearStr string) (stats.Input, bool) {
 	today, _, _ := store.LocalTime(s.now(), s.tz(r))
-	year, err := strconv.Atoi(r.URL.Query().Get("year"))
-	if r.URL.Query().Get("year") == "" {
-		year, err = strconv.Atoi(today[:4])
+	if yearStr == "" {
+		yearStr = today[:4]
 	}
+	year, err := strconv.Atoi(yearStr)
 	if err != nil || year < 2000 || year > 2200 {
 		writeError(w, http.StatusBadRequest, "year must be like 2027")
-		return
+		return stats.Input{}, false
 	}
 	ctx := r.Context()
 	entries, err := s.Store.EntriesBetween(ctx, fmt.Sprintf("%04d-01-01", year), fmt.Sprintf("%04d-12-31", year))
 	if err != nil {
 		serverError(w, err)
-		return
+		return stats.Input{}, false
 	}
 	opts, err := s.Store.AllOptions(ctx)
 	if err != nil {
 		serverError(w, err)
+		return stats.Input{}, false
+	}
+	return stats.Input{Year: year, Entries: entries, Options: opts, Today: today, TrackingStart: s.Cfg.TrackingStart}, true
+}
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	in, ok := s.yearInput(w, r, r.URL.Query().Get("year"))
+	if !ok {
 		return
 	}
-	years, err := s.Store.Years(ctx)
+	years, err := s.Store.Years(r.Context())
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	out := stats.Compute(stats.Input{Year: year, Entries: entries, Options: opts, Today: today, TrackingStart: s.Cfg.TrackingStart})
-	writeJSON(w, http.StatusOK, map[string]any{"stats": out, "years": years})
+	writeJSON(w, http.StatusOK, map[string]any{"stats": stats.Compute(in), "years": years})
+}
+
+// wrappedYear serves the story. ?sample=full|sparse|single|empty builds it from
+// generated data instead, in memory only: nothing is read from or written to
+// the entries table, and the year is treated as finished.
+func (s *Server) wrappedYear(w http.ResponseWriter, r *http.Request) {
+	if kind := r.URL.Query().Get("sample"); kind != "" {
+		if !fake.ValidSample(kind) {
+			writeError(w, http.StatusBadRequest, "sample must be full, sparse, single or empty")
+			return
+		}
+		year, err := strconv.Atoi(r.PathValue("year"))
+		if err != nil || year < 2000 || year > 2200 {
+			writeError(w, http.StatusBadRequest, "year must be like 2027")
+			return
+		}
+		in := stats.Input{Year: year, Entries: fake.Entries(year, s.Cfg.DefaultTimezone, kind), Options: fake.Options(),
+			Today: fmt.Sprintf("%04d-01-01", year+1), TrackingStart: fmt.Sprintf("%04d-01-01", year)}
+		out := wrapped.Build(in, stats.Compute(in))
+		out.Sample = kind
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	in, ok := s.yearInput(w, r, r.PathValue("year"))
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, wrapped.Build(in, stats.Compute(in)))
 }
 
 func (s *Server) putEntry(w http.ResponseWriter, r *http.Request) {

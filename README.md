@@ -3,7 +3,7 @@
 A self-hosted, single-user PWA for logging every Diet Coke of the year from a phone,
 ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
 
-**Status: Milestone 3 (history and stats).**
+**Status: Milestone 4 (Wrapped).**
 
 - **Logging:** one-tap preset tiles (long-press to adjust first), plus a "Something else…" form with
   any past date and time or "time unknown", and +1 refill.
@@ -15,6 +15,10 @@ ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
   day, peak hour, drinks per week or month, a weekday × hour heatmap, and vessel, variety, location
   and place breakdowns. Any past year can be viewed, the last stats are kept for offline viewing,
   and every chart has a table view.
+- **Wrapped:** a full-screen story of the year from the Stats screen (tap or swipe; "so far" until
+  the year ends), with a persona, and every card shareable as a 1080×1920 image (with a "hide places
+  & cost" switch). **Try a sample** plays it with generated data (full year, sparse, one drink or
+  empty) without touching your log; sample cards are labeled SAMPLE DATA.
 - **Settings:** presets, vessels, varieties, locations and occasions.
 - **Data:** CSV import with a preview, CSV/JSON export, and an offline outbox.
 - **Operations:** nightly backups and Cloudflare Access token validation.
@@ -32,7 +36,8 @@ internal/config     environment variables
 internal/store      SQLite, migrations (internal/store/migrations), entries, options
 internal/server     HTTP routes, same-origin checks, static files and cache headers
 internal/stats      year statistics (pure function; rules and thresholds documented in stats.go)
-internal/fake       deterministic fake year for development
+internal/wrapped    Wrapped cards, skip thresholds and persona scoring (documented in persona.go)
+internal/fake       deterministic fake year (seed-fake, and in-memory Wrapped samples)
 internal/access     Cloudflare Access JWT validation (RS256, key rotation)
 internal/backup     nightly snapshots + retention
 web/                Svelte app; `npm run build` writes web/dist, which Go embeds
@@ -63,9 +68,9 @@ DCW_DATA_DIR=./data go run ./cmd/dcw seed-fake --until-now   # this year, up to 
 Tests:
 
 ```sh
-go test ./...                    # store, API, stats, Access tokens, backups
+go test ./...                    # store, API, stats, Wrapped/personas, Access tokens, backups
 cd web && npm run check          # svelte-check / TypeScript
-cd web && npm test               # outbox, time and chart unit tests
+cd web && npm test               # outbox, time, chart and Wrapped text unit tests
 cd web && npm run e2e            # phone-size browser tests against the real server
 ```
 

@@ -34,6 +34,8 @@ test('stats for a past year', async ({ page }) => {
   await page.getByRole('radio', { name: '2025' }).click();
 
   await expect(page.getByRole('heading', { name: 'Your 2025' })).toBeVisible();
+  // The current year stays selectable even when it has no drinks yet.
+  await expect(page.getByRole('radio', { name: String(new Date().getFullYear()) })).toBeVisible();
   const totals = page.getByLabel('Totals');
   await expect(totals).toContainText('4drinks');
   await expect(totals).toContainText('≈ 5 cans'); // 1686 ml

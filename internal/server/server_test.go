@@ -167,3 +167,26 @@ func TestStatsAndFilteredHistory(t *testing.T) {
 		t.Fatalf("bad vessel_id: %d", w.Code)
 	}
 }
+
+func TestWrappedRealAndSample(t *testing.T) {
+	h := newServer(t, nil)
+	do(h, "PUT", entryURL, body, xrw)
+	w := do(h, "GET", "/api/wrapped/2027?tz=America/Chicago", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"kind":"opening"`) || strings.Contains(w.Body.String(), `"sample"`) {
+		t.Fatalf("wrapped: %d %s", w.Code, w.Body)
+	}
+	// A sample is generated in memory: a full story, and the real data is untouched.
+	w = do(h, "GET", "/api/wrapped/2027?sample=full", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"sample":"full"`) || !strings.Contains(w.Body.String(), `"kind":"persona"`) {
+		t.Fatalf("sample: %d %.300s", w.Code, w.Body)
+	}
+	if w := do(h, "GET", "/api/stats?year=2027", "", nil); !strings.Contains(w.Body.String(), `"drinks":1,`) {
+		t.Fatalf("sample leaked into real stats: %.300s", w.Body)
+	}
+	if w := do(h, "GET", "/api/wrapped/2027?sample=huge", "", nil); w.Code != 400 {
+		t.Fatalf("bad sample: %d", w.Code)
+	}
+	if w := do(h, "GET", "/api/wrapped/nope", "", nil); w.Code != 400 {
+		t.Fatalf("bad year: %d", w.Code)
+	}
+}

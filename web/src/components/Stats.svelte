@@ -3,6 +3,8 @@
   import { api } from '../lib/api';
   import { kv } from '../lib/idb';
   import { BAR, fill, hourLabel, MONTHS, oz, RAMP, WEEKDAYS } from '../lib/chart';
+  import { SAMPLES, type Wrapped as Story } from '../lib/wrapped';
+  import Wrapped from './Wrapped.svelte';
 
   interface Span { days: number; start?: string; end?: string }
   interface Slice { id?: number; name: string; count: number; volume_ml: number; share: number }
@@ -28,12 +30,33 @@
   let tip = $state<string | null>(null);
   let tables = $state(false);
 
+  // Wrapped: the real story for the selected year, or a sample built from generated data.
+  let story = $state<Story | null>(null);
+  let opening = $state('');
+  let storyError = $state('');
+  async function play(sample = '') {
+    opening = sample || 'real';
+    storyError = '';
+    const key = `wrapped-${year}`;
+    const res = await api<Story>(`/api/wrapped/${year}${sample ? `?sample=${sample}` : ''}`);
+    if (res.kind === 'ok') {
+      story = res.data;
+      if (!sample) await kv.set(key, res.data);
+    } else if (!sample && (await kv.get<Story>(key))) {
+      story = (await kv.get<Story>(key))!; // offline: the last copy
+    } else {
+      storyError = res.kind === 'auth' ? 'Sign in to play Wrapped.' : 'Wrapped needs a connection.';
+    }
+    opening = '';
+  }
+
   async function load() {
     const key = `stats-${year}`;
     const res = await api<{ stats: S; years: number[] }>(`/api/stats?year=${year}`);
     if (res.kind === 'ok') {
       // Cache the plain server data (not the reactive copies) for offline use.
-      const ys = res.data.years.includes(year) ? res.data.years : [year, ...res.data.years];
+      // Always offer this year and the one being viewed, even before they have drinks.
+      const ys = [...new Set([Number(today.slice(0, 4)), year, ...res.data.years])].sort((a, b) => b - a);
       await kv.set(key, { at: new Date().toISOString(), stats: res.data.stats, years: ys });
       s = res.data.stats;
       years = ys;
@@ -84,6 +107,20 @@
       {#each years as y}<button role="radio" aria-checked={y === year} class:on={y === year} onclick={() => (year = y)}>{y}</button>{/each}
     </div>
   {/if}
+
+  <section class="wrapped-entry" aria-label="Wrapped">
+    <button class="play" onclick={() => play()} disabled={!!opening}>
+      <span class="tri" aria-hidden="true">▶</span>
+      {opening === 'real' ? 'Loading…' : `Play ${year}${s && !s.final ? ' so far' : ''} Wrapped`}
+    </button>
+    <div class="samples">
+      <span>Try a sample:</span>
+      {#each SAMPLES as x}
+        <button onclick={() => play(x.kind)} disabled={!!opening}>{opening === x.kind ? '…' : x.label}</button>
+      {/each}
+    </div>
+    {#if storyError}<p class="note">{storyError}</p>{/if}
+  </section>
 
   {#if error}<p class="empty">{error}</p>{/if}
   {#if asOf}<p class="note">Offline: stats as of {asOf}.</p>{/if}
@@ -192,6 +229,10 @@
   {/if}
 </div>
 
+{#if story}
+  <Wrapped {story} onclose={() => (story = null)} />
+{/if}
+
 {#snippet split(title: string, items: Slice[], sub?: string)}
   {@const max = Math.max(1, ...items.map((x) => x.count))}
   <section class="chart" aria-label={title}>
@@ -211,6 +252,15 @@
 <style>
   .stats { flex: 1; overflow-y: auto; min-height: 0; padding-bottom: 24px; }
   .title { font-size: 22px; margin: 4px 0 12px; }
+  .wrapped-entry { margin: 4px 0 16px; }
+  .play {
+    width: 100%; min-height: 60px; border-radius: 16px; background: var(--red); color: #fff; font-size: 19px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .play:disabled { opacity: 0.6; }
+  .tri { font-size: 16px; }
+  .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .samples button { min-height: 36px; padding: 0 12px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text); }
   .years { display: flex; gap: 8px; margin-bottom: 8px; }
   .years button, .seg button { min-height: 40px; padding: 0 14px; border-radius: 99px; background: var(--panel-2); font-weight: 600; font-size: 14px; }
   .years button.on, .seg button.on { background: var(--silver); color: #111; }
