@@ -11,6 +11,7 @@ import (
 
 	"github.com/DanWillman/diet-coke-wrapped/internal/access"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
+	"github.com/DanWillman/diet-coke-wrapped/internal/reminders"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
 )
 
@@ -30,8 +31,12 @@ func newServer(t *testing.T, av *access.Validator) http.Handler {
 		"assets/app-abc123.js": {Data: []byte("console.log(1)")},
 		"icons/icon-192.png":   {Data: []byte("png")},
 	}
+	n, err := reminders.NewNotifier(context.Background(), st, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
 	return (&Server{Cfg: config.Config{DefaultTimezone: "America/Chicago", TrackingStart: "2027-01-01"},
-		Store: st, Access: av, Static: static, Version: "test", Now: func() time.Time { return now }}).Handler()
+		Store: st, Access: av, Static: static, Version: "test", Now: func() time.Time { return now }, Notifier: n}).Handler()
 }
 
 const body = `{"consumed_at":"2027-03-14T17:30:00Z","timezone":"America/Chicago","vessel_id":1,"variety_id":1,"location_id":1,"volume_ml":355,"rev":1}`
@@ -188,5 +193,47 @@ func TestWrappedRealAndSample(t *testing.T) {
 	}
 	if w := do(h, "GET", "/api/wrapped/nope", "", nil); w.Code != 400 {
 		t.Fatalf("bad year: %d", w.Code)
+	}
+}
+
+func TestRemindersAPI(t *testing.T) {
+	h := newServer(t, nil)
+	w := do(h, "GET", "/api/reminders", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"public_key":"B`) || !strings.Contains(w.Body.String(), `"reminders":[]`) {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	r := `{"name":"Afternoon","message":"Diet Coke o'clock","minute":900,"days":62,"timezone":"America/Chicago","condition":"none_today","threshold":1,"enabled":true}`
+	if w := do(h, "POST", "/api/reminders", r, xrw); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":1`) {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "POST", "/api/reminders", strings.Replace(r, `"days":62`, `"days":0`, 1), xrw); w.Code != 422 {
+		t.Fatalf("no days should be rejected: %d", w.Code)
+	}
+	if w := do(h, "PUT", "/api/reminders/1", strings.Replace(r, `"minute":900`, `"minute":960`, 1), xrw); w.Code != 200 || !strings.Contains(w.Body.String(), `"minute":960`) {
+		t.Fatalf("update: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "PUT", "/api/reminders/9", r, xrw); w.Code != 404 {
+		t.Fatalf("missing: %d", w.Code)
+	}
+	if w := do(h, "POST", "/api/reminders", r, nil); w.Code != 403 {
+		t.Fatalf("writes need X-Requested-With: %d", w.Code)
+	}
+
+	sub := `{"endpoint":"https://web.push.apple.com/abc","keys":{"p256dh":"BNcR","auth":"tBHI"},"label":"iPhone"}`
+	if w := do(h, "POST", "/api/push/subscribe", sub, xrw); w.Code != 200 {
+		t.Fatalf("subscribe: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "POST", "/api/push/subscribe", `{"endpoint":"http://insecure"}`, xrw); w.Code != 422 {
+		t.Fatalf("bad subscription: %d", w.Code)
+	}
+	w = do(h, "GET", "/api/reminders", "", nil)
+	if !strings.Contains(w.Body.String(), `"label":"iPhone"`) || strings.Contains(w.Body.String(), "tBHI") {
+		t.Fatalf("devices listed without their keys: %s", w.Body)
+	}
+	if w := do(h, "POST", "/api/push/unsubscribe", `{"endpoint":"https://web.push.apple.com/abc"}`, xrw); w.Code != 204 {
+		t.Fatalf("unsubscribe: %d", w.Code)
+	}
+	if w := do(h, "DELETE", "/api/reminders/1", "", xrw); w.Code != 204 {
+		t.Fatalf("delete: %d", w.Code)
 	}
 }

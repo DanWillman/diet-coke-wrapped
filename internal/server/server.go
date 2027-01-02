@@ -19,6 +19,7 @@ import (
 	"github.com/DanWillman/diet-coke-wrapped/internal/access"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
 	"github.com/DanWillman/diet-coke-wrapped/internal/fake"
+	"github.com/DanWillman/diet-coke-wrapped/internal/reminders"
 	"github.com/DanWillman/diet-coke-wrapped/internal/stats"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
 	"github.com/DanWillman/diet-coke-wrapped/internal/wrapped"
@@ -31,6 +32,8 @@ type Server struct {
 	Static  fs.FS             // built web app (index.html at the root)
 	Version string
 	Now     func() time.Time
+	// Notifier sends web push (reminders and test notifications).
+	Notifier *reminders.Notifier
 }
 
 func (s *Server) now() time.Time {
@@ -53,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("POST /api/import", s.importCSV)
 	s.optionRoutes(mux)
+	s.reminderRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")
 	})

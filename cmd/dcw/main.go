@@ -24,6 +24,7 @@ import (
 	"github.com/DanWillman/diet-coke-wrapped/internal/backup"
 	"github.com/DanWillman/diet-coke-wrapped/internal/config"
 	"github.com/DanWillman/diet-coke-wrapped/internal/fake"
+	"github.com/DanWillman/diet-coke-wrapped/internal/reminders"
 	"github.com/DanWillman/diet-coke-wrapped/internal/server"
 	"github.com/DanWillman/diet-coke-wrapped/internal/store"
 	"github.com/DanWillman/diet-coke-wrapped/web"
@@ -88,9 +89,15 @@ func serve() error {
 	sched := &backup.Scheduler{Store: st, Loc: loc, Daily: cfg.BackupDaily, Monthly: cfg.BackupMonthly, Hour: 3, Now: time.Now}
 	go sched.Run(ctx)
 
+	notifier, err := reminders.NewNotifier(ctx, st, time.Now)
+	if err != nil {
+		return err
+	}
+	go (&reminders.Scheduler{Store: st, Notifier: notifier, Now: time.Now}).Run(ctx)
+
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           (&server.Server{Cfg: cfg, Store: st, Access: av, Static: web.Dist(), Version: version}).Handler(),
+		Handler:           (&server.Server{Cfg: cfg, Store: st, Access: av, Static: web.Dist(), Version: version, Notifier: notifier}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

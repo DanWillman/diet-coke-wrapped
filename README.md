@@ -3,7 +3,7 @@
 A self-hosted, single-user PWA for logging every Diet Coke of the year from a phone,
 ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
 
-**Status: Milestone 4 (Wrapped).**
+**Status: Milestone 4 (Wrapped), plus reminders from M5.**
 
 - **Logging:** one-tap preset tiles (long-press to adjust first), plus a "Something else…" form with
   any past date and time or "time unknown", and +1 refill.
@@ -19,6 +19,10 @@ ending in a Wrapped-style review. The plan lives in [brief.md](brief.md).
   the year ends), with a persona, and every card shareable as a 1080×1920 image (with a "hide places
   & cost" switch). **Try a sample** plays it with generated data (full year, sparse, one drink or
   empty) without touching your log; sample cards are labeled SAMPLE DATA.
+- **Reminders:** as many scheduled push notifications as you like (Settings → Reminders), each
+  with its own title, message, time, days and time zone, and an optional "only if I haven't logged
+  one today" or "only if fewer than N today". Sent by the server, so they arrive with the app
+  closed; tapping one opens the app. On iPhone this needs the Home Screen app (iOS 16.4+).
 - **Settings:** presets, vessels, varieties, locations and occasions.
 - **Data:** CSV import with a preview, CSV/JSON export, and an offline outbox.
 - **Operations:** nightly backups and Cloudflare Access token validation.
@@ -38,6 +42,8 @@ internal/server     HTTP routes, same-origin checks, static files and cache head
 internal/stats      year statistics (pure function; rules and thresholds documented in stats.go)
 internal/wrapped    Wrapped cards, skip thresholds and persona scoring (documented in persona.go)
 internal/fake       deterministic fake year (seed-fake, and in-memory Wrapped samples)
+internal/push       Web Push: VAPID + RFC 8291 encryption, standard library only
+internal/reminders  reminder scheduler (rules documented in reminders.go) and delivery
 internal/access     Cloudflare Access JWT validation (RS256, key rotation)
 internal/backup     nightly snapshots + retention
 web/                Svelte app; `npm run build` writes web/dist, which Go embeds
@@ -68,7 +74,7 @@ DCW_DATA_DIR=./data go run ./cmd/dcw seed-fake --until-now   # this year, up to 
 Tests:
 
 ```sh
-go test ./...                    # store, API, stats, Wrapped/personas, Access tokens, backups
+go test ./...                    # store, API, stats, Wrapped/personas, reminders/push, Access tokens, backups
 cd web && npm run check          # svelte-check / TypeScript
 cd web && npm test               # outbox, time, chart and Wrapped text unit tests
 cd web && npm run e2e            # phone-size browser tests against the real server
@@ -107,6 +113,10 @@ No secrets are needed.
    token that has `read:packages`.
 4. `docker compose up -d`, then point the reverse proxy at `dietcoke:8080`.
 5. Add `data/backups` to the homelab's normal off-machine backups.
+6. Outbound HTTPS is needed for Cloudflare's Access keys and, for reminders, the push services
+   (`web.push.apple.com` for iPhone; `fcm.googleapis.com` and Mozilla's for other browsers).
+   Push keys are generated on first start and stored in the database, so a restore keeps devices
+   subscribed.
 
 ### Cloudflare Access setup
 
@@ -181,6 +191,13 @@ once, and the expired-session banner. These checks need the real phone and Cloud
       "Sign in to sync" and "1 waiting to sync". Tap the banner, sign in, and the entry syncs
       once.
 - [ ] Airplane mode: the app opens and logs. Turning it off syncs the entries.
+
+## Reminder checks (on the real phone)
+
+- [ ] From the Home Screen app: Settings → Reminders → Turn on notifications, allow, then "Send a
+      test": it arrives within seconds, and tapping it opens the app.
+- [ ] A reminder set two minutes ahead arrives with the app closed and the phone locked.
+- [ ] "Only if I haven't logged one today" is skipped after logging a drink.
 
 ## Values to verify (from the brief)
 

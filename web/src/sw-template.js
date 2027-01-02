@@ -77,3 +77,56 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+
+// --- Reminders (web push) ---
+// The server encrypts each message for this device; the browser decrypts it
+// and hands us the JSON: { title, body, url, tag }.
+self.addEventListener('push', (event) => {
+  let m = {};
+  try {
+    m = event.data ? event.data.json() : {};
+  } catch {
+    m = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(m.title || 'Diet Coke', {
+      body: m.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: m.tag || undefined,
+      data: { url: m.url || '/' },
+    }),
+  );
+});
+
+// Tapping a reminder opens the app (or brings it forward) on the Log screen.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && 'focus' in w) return w.focus();
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});
+
+// If the browser replaces the subscription, register the new one.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const key = event.oldSubscription && event.oldSubscription.options.applicationServerKey;
+      const sub = event.newSubscription || (key && (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })));
+      if (!sub) return;
+      await fetch('/api/push/subscribe', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ ...sub.toJSON(), label: 'Renewed device' }),
+      });
+    })(),
+  );
+});

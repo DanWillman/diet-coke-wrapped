@@ -1,6 +1,7 @@
 <script lang="ts">
   import Chips from './Chips.svelte';
   import ImportData from './ImportData.svelte';
+  import Reminders from './Reminders.svelte';
   import { api } from '../lib/api';
   import type { Bootstrap, Option, Preset, Variety, Vessel } from '../lib/types';
   import { formatMoney, mlToOz, parseMoney } from '../lib/zoned';
@@ -10,7 +11,7 @@
   } = $props();
 
   type Kind = 'presets' | 'vessels' | 'varieties' | 'locations' | 'occasions';
-  let tab = $state<'presets' | 'drinks' | 'places' | 'data'>('presets');
+  let tab = $state<'presets' | 'drinks' | 'places' | 'reminders' | 'data'>('presets');
   let message = $state('');
   let busy = $state(false);
   let showArchived = $state(false);
@@ -117,7 +118,7 @@
   </header>
   <nav>
     <Chips label="Section" wrap={false}
-      items={[{ value: 'presets', label: 'Presets' }, { value: 'drinks', label: 'Drinks' }, { value: 'places', label: 'Places' }, { value: 'data', label: 'Data' }]}
+      items={[{ value: 'presets', label: 'Presets' }, { value: 'drinks', label: 'Drinks' }, { value: 'places', label: 'Places' }, { value: 'reminders', label: 'Reminders' }, { value: 'data', label: 'Data' }]}
       selected={tab} onselect={(v) => { if (v) { tab = v as typeof tab; editing = null; message = ''; } }} />
   </nav>
 
@@ -202,6 +203,10 @@
     {#if tab === 'places' && !editing}
       {@render optionList('locations', 'Locations', o.locations, () => '')}
       {@render optionList('occasions', 'Occasions', o.occasions, () => '')}
+    {/if}
+
+    {#if tab === 'reminders'}
+      <Reminders />
     {/if}
 
     {#if tab === 'data'}
